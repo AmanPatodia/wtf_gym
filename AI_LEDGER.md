@@ -28,3 +28,7 @@
 - Added GetIt dependency injection through `AssessmentServiceLocator`; app bootstrap now resolves `AssessmentViewModel` from GetIt instead of manually constructing repository dependencies.
 - Ran `flutter pub get`, `dart format`, `flutter analyze` for shared/Guru/Trainer, and required tests for both apps after the clean architecture and GetIt refactor; all passed.
 - Built Guru Android debug APK after the refactor; Trainer build recheck was blocked by denied escalation, while analyze/tests for Trainer passed.
+- Split the previous monolithic assessment implementation into feature-wise files: domain enums/models/repo/services/validators, data repo implementation/network/DI, application BLoC files, presentation app/router/pages/widgets, and utils.
+- Replaced `assessment.dart` with a small barrel export so code is no longer concentrated in one hard-to-read file.
+- Ran `dart format`, `flutter analyze` for shared/Guru/Trainer, and required tests for both apps after modularization; all passed.
+- Android debug build recheck after modularization was blocked by denied escalation; sandboxed build attempt failed because Flutter SDK cache writes are not permitted without approval.

@@ -23,12 +23,22 @@ The shared package contains:
 
 The shared assessment feature is organized under `shared/lib/src/features/assessment/`:
 
-- `domain/` - entities, enums, validators, and service contracts
-- `data/` - local repository and GetIt service locator
-- `application/` - BLoC events, immutable state, and view model
-- `presentation/` - app shell, routes, pages, and widgets
+- `domain/enums/` - app enums such as role, status, and filters
+- `domain/models/` - `AppUser`, `Message`, `CallRequest`, `RoomMeta`, `SessionLog`
+- `domain/repo/` - repository contracts
+- `domain/services/` - service contracts
+- `domain/validators/` - pure validation rules
+- `data/repo_impl/` - local repository implementation
+- `data/network/` - network-facing helpers such as token URI construction
+- `data/di/` - GetIt service registration
+- `application/bloc/` - BLoC events, immutable state, and view model
+- `presentation/app/` - app bootstrap
+- `presentation/router/` - go_router setup
+- `presentation/pages/` - screen widgets
+- `presentation/widgets/` - reusable UI widgets
+- `utils/` - date/time and JSON helper functions
 
-The root `shared/lib/shared.dart` exports feature barrels so the apps import one stable package while the internals stay layer-oriented.
+The old monolithic assessment file is now only a barrel export. The root `shared/lib/shared.dart` exports feature barrels so the apps import one stable package while the internals stay layer-oriented.
 
 ## State and navigation
 

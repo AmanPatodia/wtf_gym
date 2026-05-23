@@ -1,11 +1,4 @@
-export '../assessment.dart'
-    show
-        CallsPage,
-        ChatPage,
-        DevPanelPage,
-        MembersPage,
-        OverviewPage,
-        RequestsPage,
-        SchedulerPage,
-        SessionsPage,
-        WtfAssessmentApp;
+export 'app/wtf_assessment_app.dart';
+export 'pages/pages.dart';
+export 'router/assessment_router.dart';
+export 'widgets/widgets.dart';
