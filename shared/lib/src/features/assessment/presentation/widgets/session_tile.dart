@@ -14,11 +14,12 @@ class SessionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
+        leading: const Icon(Icons.receipt_long_outlined),
         title: Text('${session.durationMinutes} min session'),
         subtitle: Text(
           '${formatDateTime(session.startedAt)} • ${session.notes}',
         ),
-        trailing: Text('${session.rating}/5'),
+        trailing: Text('★ ${session.rating}/5'),
         onTap: () => showDialog<void>(
           context: context,
           builder: (context) => _SessionDialog(session: session),
@@ -76,6 +77,9 @@ class _SessionDialogState extends State<_SessionDialog> {
               widget.session.id,
               _rating.round(),
               _notes.text,
+            );
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Session saved to your logs.')),
             );
             Navigator.of(context).pop();
           },

@@ -20,7 +20,10 @@ class CallsPage extends StatelessWidget {
         }
         final calls = context.read<AssessmentViewModel>().upcomingCalls;
         if (calls.isEmpty) {
-          return const Center(child: Text('No upcoming approved calls.'));
+          return const EmptyState(
+            icon: Icons.video_call_outlined,
+            title: 'Ready to join? Check mic and camera.',
+          );
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),

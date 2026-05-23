@@ -1,3 +1,4 @@
+export 'onboarding_page.dart';
 export 'calls_page.dart';
 export 'chat_page.dart';
 export 'dev_panel_page.dart';

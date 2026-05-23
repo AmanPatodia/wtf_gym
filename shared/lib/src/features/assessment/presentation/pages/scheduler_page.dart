@@ -68,6 +68,15 @@ class _SchedulerPageState extends State<SchedulerPage> {
             await viewModel.createRequest(_selected, _note.text);
             _note.clear();
             setState(() => _error = null);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Call requested. Waiting for trainer approval.',
+                  ),
+                ),
+              );
+            }
           },
           icon: const Icon(Icons.event_available_outlined),
           label: const Text('Request call'),

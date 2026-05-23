@@ -13,7 +13,10 @@ class RequestsPage extends StatelessWidget {
       builder: (context, state) {
         final requests = context.read<AssessmentViewModel>().sortedRequests;
         if (requests.isEmpty) {
-          return const Center(child: Text('No call requests yet.'));
+          return const EmptyState(
+            icon: Icons.pending_actions_outlined,
+            title: 'No call requests yet.',
+          );
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),

@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../application/bloc/bloc.dart';
+import '../../data/di/assessment_service_locator.dart';
 import '../../domain/enums/app_enums.dart';
 import '../pages/calls_page.dart';
 import '../pages/chat_page.dart';
 import '../pages/dev_panel_page.dart';
 import '../pages/members_page.dart';
+import '../pages/onboarding_page.dart';
 import '../pages/overview_page.dart';
 import '../pages/requests_page.dart';
 import '../pages/scheduler_page.dart';
@@ -18,9 +21,16 @@ class AssessmentRouter {
 
   static GoRouter build(AppFlavor flavor) {
     final branches = _branchesFor(flavor);
+    final seen =
+        getIt<SharedPreferences>().getBool('assessment_seen_${flavor.name}') ??
+        false;
     return GoRouter(
-      initialLocation: branches.first.path,
+      initialLocation: seen ? branches.first.path : '/start',
       routes: [
+        GoRoute(
+          path: '/start',
+          builder: (context, state) => OnboardingPage(flavor: flavor),
+        ),
         for (final branch in branches)
           GoRoute(
             path: branch.path,
@@ -83,9 +93,32 @@ class _HomeShell extends StatelessWidget {
         final user = viewModel.currentUser(flavor);
         final unread = viewModel.unreadFor(flavor).length;
         return Scaffold(
+          floatingActionButton: branch.label == 'Chat'
+              ? FloatingActionButton(
+                  onPressed: () => context.go('/chat'),
+                  child: const Icon(Icons.add),
+                )
+              : FloatingActionButton.small(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    builder: (context) => const _DevSheet(),
+                  ),
+                  child: const Icon(Icons.more_vert),
+                ),
           appBar: AppBar(
-            title: Text(
-              '${user.name} ${flavor == AppFlavor.guru ? 'Member' : 'Trainer'}',
+            title: Row(
+              children: [
+                CircleAvatar(radius: 16, child: Text(user.avatar)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    flavor == AppFlavor.guru
+                        ? 'Member • ${user.name}'
+                        : 'Trainer • ${user.name}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
             actions: [
               if (unread > 0)
@@ -115,6 +148,35 @@ class _HomeShell extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _DevSheet extends StatelessWidget {
+  const _DevSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Dev tools', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+                context.go('/dev');
+              },
+              icon: const Icon(Icons.developer_mode_outlined),
+              label: const Text('Open DevPanel'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

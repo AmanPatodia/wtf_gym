@@ -35,11 +35,9 @@ class SessionsPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             if (sessions.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Text('No session logs yet.'),
-                ),
+              const EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'Schedule your first call',
               ),
             for (final session in sessions) SessionTile(session: session),
           ],

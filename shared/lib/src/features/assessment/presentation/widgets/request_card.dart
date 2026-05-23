@@ -19,6 +19,11 @@ class RequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.read<AssessmentViewModel>();
+    final color = switch (request.status) {
+      CallRequestStatus.approved => const Color(0xFF12B76A),
+      CallRequestStatus.pending => const Color(0xFFF79009),
+      CallRequestStatus.declined => const Color(0xFFD92D20),
+    };
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -32,19 +37,32 @@ class RequestCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(request.note.isEmpty ? 'No note added.' : request.note),
             const SizedBox(height: 8),
-            Chip(label: Text(request.status.name)),
+            Chip(
+              side: BorderSide(color: color),
+              label: Text(request.status.name),
+              labelStyle: TextStyle(color: color, fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: 8),
             if (trainerMode && request.status == CallRequestStatus.pending)
               Row(
                 children: [
                   FilledButton.icon(
-                    onPressed: () => viewModel.decideRequest(request.id, true),
+                    onPressed: () {
+                      viewModel.decideRequest(request.id, true);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Call approved for ${formatDateTime(request.scheduledAt)}.',
+                          ),
+                        ),
+                      );
+                    },
                     icon: const Icon(Icons.check),
                     label: const Text('Approve'),
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
-                    onPressed: () => viewModel.decideRequest(request.id, false),
+                    onPressed: () => _decline(context, viewModel),
                     icon: const Icon(Icons.close),
                     label: const Text('Decline'),
                   ),
@@ -60,5 +78,62 @@ class RequestCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _decline(
+    BuildContext context,
+    AssessmentViewModel viewModel,
+  ) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (context) => const _DeclineDialog(),
+    );
+    if (reason == null) {
+      return;
+    }
+    viewModel.decideRequest(request.id, false);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Call request declined. Reason: $reason.')),
+      );
+    }
+  }
+}
+
+class _DeclineDialog extends StatefulWidget {
+  const _DeclineDialog();
+
+  @override
+  State<_DeclineDialog> createState() => _DeclineDialogState();
+}
+
+class _DeclineDialogState extends State<_DeclineDialog> {
+  final _reason = TextEditingController(text: 'Slot unavailable');
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Decline request'),
+      content: TextField(
+        controller: _reason,
+        decoration: const InputDecoration(labelText: 'Reason'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: Navigator.of(context).pop,
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_reason.text.trim()),
+          child: const Text('Decline'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
   }
 }

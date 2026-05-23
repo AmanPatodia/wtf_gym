@@ -26,6 +26,10 @@ class DevPanelPage extends StatelessWidget {
             title: Text('HMS_APP_SECRET'),
             subtitle: Text('********'),
           ),
+          const ListTile(
+            title: Text('Firebase mode'),
+            subtitle: Text('masked • enable with USE_FIREBASE=true'),
+          ),
           const SectionTitle('Structured logs'),
           for (final log in state.logs.reversed)
             ListTile(dense: true, title: Text(log)),

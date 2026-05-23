@@ -36,20 +36,32 @@ class _ChatPageState extends State<ChatPage> {
         final messages = viewModel.chatMessages;
         return Column(
           children: [
-            ListTile(
-              leading: CircleAvatar(child: Text(other.avatar)),
-              title: Text(other.name),
-              subtitle: Text(
-                messages.isEmpty
-                    ? 'No messages yet. Start with a quick training check-in.'
-                    : '${messages.last.body} • ${relativeTime(messages.last.createdAt)}',
+            Card(
+              margin: const EdgeInsets.all(16),
+              child: ListTile(
+                leading: CircleAvatar(child: Text(other.avatar)),
+                title: Text(other.name),
+                subtitle: Text(
+                  messages.isEmpty
+                      ? 'No messages yet. Start the conversation.'
+                      : '${messages.last.body} • ${relativeTime(messages.last.createdAt)}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Join call',
+                  onPressed: null,
+                  icon: const Icon(Icons.videocam_outlined),
+                ),
               ),
             ),
             Expanded(
               child: messages.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No messages yet. Start with a quick training check-in.',
+                  ? EmptyState(
+                      icon: Icons.chat_bubble_outline,
+                      title: 'No messages yet. Start the conversation.',
+                      action: FilledButton.icon(
+                        onPressed: () => _send('Hi Coach 👋'),
+                        icon: const Icon(Icons.waving_hand_outlined),
+                        label: const Text('Say hi'),
                       ),
                     )
                   : ListView.builder(
@@ -72,24 +84,24 @@ class _ChatPageState extends State<ChatPage> {
               spacing: 8,
               children: [
                 for (final reply in [
-                  'I can do tomorrow',
-                  'Need help with form',
-                  'Great session',
+                  'Got it 👍',
+                  'Can we talk at 6?',
+                  'Share plan?',
                 ])
                   ActionChip(label: Text(reply), onPressed: () => _send(reply)),
               ],
             ),
-            Padding(
+            Container(
+              color: Theme.of(context).colorScheme.surface,
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _text,
-                      decoration: const InputDecoration(
-                        hintText: 'Message',
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration: const InputDecoration(hintText: 'Message'),
+                      minLines: 1,
+                      maxLines: 4,
                       onSubmitted: _send,
                     ),
                   ),
