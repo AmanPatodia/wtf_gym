@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum AppFlavor { guru, trainer }
@@ -439,52 +440,133 @@ class LocalAssessmentRepository {
   }
 }
 
-final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
-  throw StateError('SharedPreferences must be overridden during bootstrap.');
-});
+sealed class AssessmentEvent {
+  const AssessmentEvent();
+}
 
-final repositoryProvider = Provider<LocalAssessmentRepository>(
-  (ref) => LocalAssessmentRepository(ref.watch(sharedPreferencesProvider)),
-);
+class AssessmentExternalStateArrived extends AssessmentEvent {
+  const AssessmentExternalStateArrived(this.nextState);
+  final AssessmentState nextState;
+}
 
-final appControllerProvider = Provider<AppController>((ref) {
-  final controller = AppController(ref);
-  ref.onDispose(controller.dispose);
-  return controller;
-});
+class MessagesMarkedRead extends AssessmentEvent {
+  const MessagesMarkedRead(this.flavor);
+  final AppFlavor flavor;
+}
 
-class AppController extends ChangeNotifier
+class MessageSent extends AssessmentEvent {
+  const MessageSent({
+    required this.senderId,
+    required this.receiverId,
+    required this.body,
+  });
+  final String senderId;
+  final String receiverId;
+  final String body;
+}
+
+class TypingCleared extends AssessmentEvent {
+  const TypingCleared();
+}
+
+class CallRequested extends AssessmentEvent {
+  const CallRequested({required this.scheduledAt, required this.note});
+  final DateTime scheduledAt;
+  final String note;
+}
+
+class RequestDecided extends AssessmentEvent {
+  const RequestDecided({required this.requestId, required this.approve});
+  final String requestId;
+  final bool approve;
+}
+
+class RoomJoined extends AssessmentEvent {
+  const RoomJoined(this.requestId);
+  final String requestId;
+}
+
+class MuteToggled extends AssessmentEvent {
+  const MuteToggled();
+}
+
+class VideoToggled extends AssessmentEvent {
+  const VideoToggled();
+}
+
+class CameraFlipped extends AssessmentEvent {
+  const CameraFlipped();
+}
+
+class ReconnectStarted extends AssessmentEvent {
+  const ReconnectStarted();
+}
+
+class ReconnectCompleted extends AssessmentEvent {
+  const ReconnectCompleted();
+}
+
+class CallEnded extends AssessmentEvent {
+  const CallEnded(this.requestId);
+  final String requestId;
+}
+
+class SessionUpdated extends AssessmentEvent {
+  const SessionUpdated({
+    required this.id,
+    required this.rating,
+    required this.notes,
+  });
+  final String id;
+  final int rating;
+  final String notes;
+}
+
+class SessionFilterChanged extends AssessmentEvent {
+  const SessionFilterChanged(this.filter);
+  final SessionFilter filter;
+}
+
+class AssessmentViewModel extends Bloc<AssessmentEvent, AssessmentState>
     implements AuthService, ChatService, CallService, LogService {
-  AppController(this._ref) {
-    _repository = _ref.read(repositoryProvider);
-    _state = _repository.load();
+  AssessmentViewModel(this._repository) : super(_repository.load()) {
+    on<AssessmentExternalStateArrived>((event, emit) => emit(event.nextState));
+    on<MessagesMarkedRead>(_onMessagesMarkedRead);
+    on<MessageSent>(_onMessageSent);
+    on<TypingCleared>(_onTypingCleared);
+    on<CallRequested>(_onCallRequested);
+    on<RequestDecided>(_onRequestDecided);
+    on<RoomJoined>(_onRoomJoined);
+    on<MuteToggled>(_onMuteToggled);
+    on<VideoToggled>(_onVideoToggled);
+    on<CameraFlipped>(_onCameraFlipped);
+    on<ReconnectStarted>(_onReconnectStarted);
+    on<ReconnectCompleted>(_onReconnectCompleted);
+    on<CallEnded>(_onCallEnded);
+    on<SessionUpdated>(_onSessionUpdated);
+    on<SessionFilterChanged>(_onSessionFilterChanged);
     _subscription = _repository.events.listen((state) {
-      _state = state;
-      notifyListeners();
+      add(AssessmentExternalStateArrived(state));
     });
   }
 
-  final Ref _ref;
-  late final LocalAssessmentRepository _repository;
+  final LocalAssessmentRepository _repository;
   late final StreamSubscription<AssessmentState> _subscription;
-  late AssessmentState _state;
-
-  AssessmentState get state => _state;
 
   @override
   AppUser currentUser(AppFlavor flavor) =>
-      flavor == AppFlavor.guru ? _state.member : _state.trainer;
+      flavor == AppFlavor.guru ? state.member : state.trainer;
 
   AppUser otherUser(AppFlavor flavor) =>
-      flavor == AppFlavor.guru ? _state.trainer : _state.member;
+      flavor == AppFlavor.guru ? state.trainer : state.member;
 
   List<Message> get chatMessages =>
-      [..._state.messages]
+      [...state.messages]
         ..sort((left, right) => left.createdAt.compareTo(right.createdAt));
 
   List<Message> unreadFor(AppFlavor flavor) {
     final user = currentUser(flavor);
-    return _state.messages
+    return state.messages
         .where(
           (message) =>
               message.receiverId == user.id &&
@@ -494,19 +576,19 @@ class AppController extends ChangeNotifier
   }
 
   List<CallRequest> get sortedRequests =>
-      [..._state.requests]
+      [...state.requests]
         ..sort((left, right) => right.scheduledAt.compareTo(left.scheduledAt));
 
   List<CallRequest> get upcomingCalls =>
-      _state.requests
+      state.requests
           .where((request) => request.status == CallRequestStatus.approved)
           .toList()
         ..sort((left, right) => left.scheduledAt.compareTo(right.scheduledAt));
 
   List<SessionLog> get filteredSessions {
     final now = DateTime.now();
-    final sessions = _state.sessions.where((session) {
-      return switch (_state.sessionFilter) {
+    final sessions = state.sessions.where((session) {
+      return switch (state.sessionFilter) {
         SessionFilter.all => true,
         SessionFilter.last7Days => session.startedAt.isAfter(
           now.subtract(const Duration(days: 7)),
@@ -521,8 +603,15 @@ class AppController extends ChangeNotifier
   }
 
   Future<void> markRead(AppFlavor flavor) async {
-    final user = currentUser(flavor);
-    final messages = _state.messages.map((message) {
+    add(MessagesMarkedRead(flavor));
+  }
+
+  Future<void> _onMessagesMarkedRead(
+    MessagesMarkedRead event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    final user = currentUser(event.flavor);
+    final messages = state.messages.map((message) {
       if (message.receiverId == user.id &&
           message.status == MessageStatus.sent) {
         return message.copyWith(status: MessageStatus.read);
@@ -530,8 +619,9 @@ class AppController extends ChangeNotifier
       return message;
     }).toList();
     await _commit(
-      _state.copyWith(messages: messages),
+      state.copyWith(messages: messages),
       '[CHAT] Marked messages read.',
+      emit,
     );
   }
 
@@ -541,180 +631,297 @@ class AppController extends ChangeNotifier
     String receiverId,
     String body,
   ) async {
-    final trimmed = body.trim();
+    add(MessageSent(senderId: senderId, receiverId: receiverId, body: body));
+  }
+
+  Future<void> _onMessageSent(
+    MessageSent event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    final trimmed = event.body.trim();
     if (trimmed.isEmpty) {
       return;
     }
     final message = Message(
       id: 'm-${DateTime.now().microsecondsSinceEpoch}',
-      senderId: senderId,
-      receiverId: receiverId,
+      senderId: event.senderId,
+      receiverId: event.receiverId,
       body: trimmed,
       createdAt: DateTime.now(),
       status: MessageStatus.sent,
     );
     await _commit(
-      _state.copyWith(messages: [..._state.messages, message]),
-      '[CHAT] $senderId sent message to $receiverId.',
+      state.copyWith(messages: [...state.messages, message]),
+      '[CHAT] ${event.senderId} sent message to ${event.receiverId}.',
+      emit,
     );
-    _state = _state.copyWith(typingUserId: receiverId);
-    notifyListeners();
+    emit(state.copyWith(typingUserId: event.receiverId));
     unawaited(
-      Future<void>.delayed(const Duration(milliseconds: 900), () async {
-        await _commit(
-          _state.copyWith(clearTyping: true),
-          '[CHAT] Typing cleared.',
-        );
+      Future<void>.delayed(const Duration(milliseconds: 900), () {
+        if (!isClosed) {
+          add(const TypingCleared());
+        }
       }),
+    );
+  }
+
+  Future<void> _onTypingCleared(
+    TypingCleared event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    await _commit(
+      state.copyWith(clearTyping: true),
+      '[CHAT] Typing cleared.',
+      emit,
     );
   }
 
   @override
   Future<void> createRequest(DateTime scheduledAt, String note) async {
+    add(CallRequested(scheduledAt: scheduledAt, note: note));
+  }
+
+  Future<void> _onCallRequested(
+    CallRequested event,
+    Emitter<AssessmentState> emit,
+  ) async {
     final error = SchedulerValidator.validate(
-      scheduledAt: scheduledAt,
-      note: note,
-      existingRequests: _state.requests,
+      scheduledAt: event.scheduledAt,
+      note: event.note,
+      existingRequests: state.requests,
     );
     if (error != null) {
-      throw StateError(error);
+      return;
     }
     final request = CallRequest(
       id: 'r-${DateTime.now().microsecondsSinceEpoch}',
-      memberId: _state.member.id,
-      trainerId: _state.trainer.id,
-      scheduledAt: scheduledAt,
-      note: note,
+      memberId: state.member.id,
+      trainerId: state.trainer.id,
+      scheduledAt: event.scheduledAt,
+      note: event.note,
       status: CallRequestStatus.pending,
     );
     final system = _systemMessage(
-      'Call requested for ${formatDateTime(scheduledAt)}.',
+      'Call requested for ${formatDateTime(event.scheduledAt)}.',
     );
     await _commit(
-      _state.copyWith(
-        requests: [..._state.requests, request],
-        messages: [..._state.messages, system],
+      state.copyWith(
+        requests: [...state.requests, request],
+        messages: [...state.messages, system],
       ),
       '[SCHEDULE] Created call request.',
+      emit,
     );
   }
 
   @override
   Future<void> decideRequest(String requestId, bool approve) async {
-    final room = approve
+    add(RequestDecided(requestId: requestId, approve: approve));
+  }
+
+  Future<void> _onRequestDecided(
+    RequestDecided event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    final room = event.approve
         ? RoomMeta(
-            roomId: 'room-$requestId',
+            roomId: 'room-${event.requestId}',
             roomName: 'DK x Aarav Coaching',
             memberRole: 'member',
             trainerRole: 'trainer',
             tokenUrl: 'http://localhost:8080/token',
           )
         : null;
-    final requests = _state.requests.map((request) {
-      if (request.id != requestId) {
+    final requests = state.requests.map((request) {
+      if (request.id != event.requestId) {
         return request;
       }
       return request.copyWith(
-        status: approve
+        status: event.approve
             ? CallRequestStatus.approved
             : CallRequestStatus.declined,
         room: room,
       );
     }).toList();
     final system = _systemMessage(
-      approve ? 'Aarav approved the call.' : 'Aarav declined the call.',
+      event.approve ? 'Aarav approved the call.' : 'Aarav declined the call.',
     );
     await _commit(
-      _state.copyWith(
-        requests: requests,
-        messages: [..._state.messages, system],
-      ),
-      approve ? '[SCHEDULE] Approved request.' : '[SCHEDULE] Declined request.',
+      state.copyWith(requests: requests, messages: [...state.messages, system]),
+      event.approve
+          ? '[SCHEDULE] Approved request.'
+          : '[SCHEDULE] Declined request.',
+      emit,
     );
   }
 
   @override
   Future<void> joinRoom(String requestId) async {
+    add(RoomJoined(requestId));
+  }
+
+  Future<void> _onRoomJoined(
+    RoomJoined event,
+    Emitter<AssessmentState> emit,
+  ) async {
     await _commit(
-      _state.copyWith(activeCallRequestId: requestId, isReconnecting: false),
+      state.copyWith(
+        activeCallRequestId: event.requestId,
+        isReconnecting: false,
+      ),
       '[RTC] Joined local 100ms-ready room.',
+      emit,
     );
   }
 
   Future<void> toggleMute() async {
+    add(const MuteToggled());
+  }
+
+  Future<void> _onMuteToggled(
+    MuteToggled event,
+    Emitter<AssessmentState> emit,
+  ) async {
     await _commit(
-      _state.copyWith(isMuted: !_state.isMuted),
+      state.copyWith(isMuted: !state.isMuted),
       '[RTC] Toggled mute.',
+      emit,
     );
   }
 
   Future<void> toggleVideo() async {
+    add(const VideoToggled());
+  }
+
+  Future<void> _onVideoToggled(
+    VideoToggled event,
+    Emitter<AssessmentState> emit,
+  ) async {
     await _commit(
-      _state.copyWith(isVideoOn: !_state.isVideoOn),
+      state.copyWith(isVideoOn: !state.isVideoOn),
       '[RTC] Toggled video.',
+      emit,
     );
   }
 
   Future<void> flipCamera() async {
-    await _commit(_state, '[RTC] Flip camera requested.');
+    add(const CameraFlipped());
+  }
+
+  Future<void> _onCameraFlipped(
+    CameraFlipped event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    await _commit(state, '[RTC] Flip camera requested.', emit);
   }
 
   Future<void> simulateReconnect() async {
-    await _commit(_state.copyWith(isReconnecting: true), '[RTC] Reconnecting.');
+    add(const ReconnectStarted());
+  }
+
+  Future<void> _onReconnectStarted(
+    ReconnectStarted event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    await _commit(
+      state.copyWith(isReconnecting: true),
+      '[RTC] Reconnecting.',
+      emit,
+    );
     await Future<void>.delayed(const Duration(milliseconds: 800));
-    await _commit(_state.copyWith(isReconnecting: false), '[RTC] Reconnected.');
+    if (!isClosed) {
+      add(const ReconnectCompleted());
+    }
+  }
+
+  Future<void> _onReconnectCompleted(
+    ReconnectCompleted event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    await _commit(
+      state.copyWith(isReconnecting: false),
+      '[RTC] Reconnected.',
+      emit,
+    );
   }
 
   @override
   Future<void> endCall(String requestId) async {
+    add(CallEnded(requestId));
+  }
+
+  Future<void> _onCallEnded(
+    CallEnded event,
+    Emitter<AssessmentState> emit,
+  ) async {
     final now = DateTime.now();
     final session = SessionLog(
       id: 's-${now.microsecondsSinceEpoch}',
-      memberId: _state.member.id,
-      trainerId: _state.trainer.id,
+      memberId: state.member.id,
+      trainerId: state.trainer.id,
       startedAt: now.subtract(const Duration(minutes: 32)),
       endedAt: now,
       rating: 5,
       notes: 'Good session. Follow up with mobility work.',
     );
     await _commit(
-      _state.copyWith(
+      state.copyWith(
         clearActiveCall: true,
-        sessions: [..._state.sessions, session],
+        sessions: [...state.sessions, session],
       ),
       '[RTC] Ended call and wrote session log.',
+      emit,
     );
   }
 
   @override
   Future<void> updateSession(String id, int rating, String notes) async {
-    final sessions = _state.sessions
+    add(SessionUpdated(id: id, rating: rating, notes: notes));
+  }
+
+  Future<void> _onSessionUpdated(
+    SessionUpdated event,
+    Emitter<AssessmentState> emit,
+  ) async {
+    final sessions = state.sessions
         .map(
-          (session) => session.id == id
-              ? session.copyWith(rating: rating, notes: notes)
+          (session) => session.id == event.id
+              ? session.copyWith(rating: event.rating, notes: event.notes)
               : session,
         )
         .toList();
     await _commit(
-      _state.copyWith(sessions: sessions),
+      state.copyWith(sessions: sessions),
       '[SCHEDULE] Updated session log.',
+      emit,
     );
   }
 
   Future<void> setSessionFilter(SessionFilter filter) async {
+    add(SessionFilterChanged(filter));
+  }
+
+  Future<void> _onSessionFilterChanged(
+    SessionFilterChanged event,
+    Emitter<AssessmentState> emit,
+  ) async {
     await _commit(
-      _state.copyWith(sessionFilter: filter),
+      state.copyWith(sessionFilter: event.filter),
       '[SCHEDULE] Changed session filter.',
+      emit,
     );
   }
 
-  Future<void> _commit(AssessmentState state, String log) async {
-    final logs = [...state.logs, log];
-    final next = state.copyWith(
+  Future<void> _commit(
+    AssessmentState nextState,
+    String log,
+    Emitter<AssessmentState> emit,
+  ) async {
+    final logs = [...nextState.logs, log];
+    final next = nextState.copyWith(
       logs: logs.length > 20 ? logs.sublist(logs.length - 20) : logs,
     );
-    _state = next;
-    notifyListeners();
+    emit(next);
     await _repository.save(next);
   }
 
@@ -728,9 +935,9 @@ class AppController extends ChangeNotifier
   );
 
   @override
-  void dispose() {
-    unawaited(_subscription.cancel());
-    super.dispose();
+  Future<void> close() async {
+    await _subscription.cancel();
+    return super.close();
   }
 }
 
@@ -749,10 +956,9 @@ class WtfAssessmentApp extends StatelessWidget {
             home: Scaffold(body: Center(child: CircularProgressIndicator())),
           );
         }
-        return ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(snapshot.data!),
-          ],
+        return BlocProvider(
+          create: (_) =>
+              AssessmentViewModel(LocalAssessmentRepository(snapshot.data!)),
           child: _AssessmentMaterialApp(flavor: flavor),
         );
       },
@@ -770,7 +976,7 @@ class _AssessmentMaterialApp extends StatelessWidget {
     final seed = flavor == AppFlavor.guru
         ? const Color(0xFF1769E0)
         : const Color(0xFFE50914);
-    return MaterialApp(
+    return MaterialApp.router(
       debugShowCheckedModeBanner: false,
       title: flavor == AppFlavor.guru ? 'Guru App' : 'Trainer App',
       theme: ThemeData(
@@ -783,55 +989,47 @@ class _AssessmentMaterialApp extends StatelessWidget {
         useMaterial3: true,
         cardTheme: const CardThemeData(margin: EdgeInsets.zero),
       ),
-      home: HomeShell(flavor: flavor),
+      routerConfig: _routerFor(flavor),
     );
   }
 }
 
-class HomeShell extends ConsumerStatefulWidget {
-  const HomeShell({required this.flavor, super.key});
-
-  final AppFlavor flavor;
-
-  @override
-  ConsumerState<HomeShell> createState() => _HomeShellState();
+GoRouter _routerFor(AppFlavor flavor) {
+  final branches = _branchesFor(flavor);
+  return GoRouter(
+    initialLocation: branches.first.path,
+    routes: [
+      for (final branch in branches)
+        GoRoute(
+          path: branch.path,
+          builder: (context, state) =>
+              HomeShell(flavor: flavor, branch: branch),
+        ),
+    ],
+  );
 }
 
-class _HomeShellState extends ConsumerState<HomeShell> {
-  int _index = 0;
+class HomeShell extends StatelessWidget {
+  const HomeShell({required this.flavor, required this.branch, super.key});
+
+  final AppFlavor flavor;
+  final _NavBranch branch;
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(appControllerProvider);
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final user = controller.currentUser(widget.flavor);
-        final unread = controller.unreadFor(widget.flavor).length;
-        final tabs = widget.flavor == AppFlavor.guru
-            ? const ['Home', 'Chat', 'Schedule', 'Calls', 'Sessions', 'Dev']
-            : const ['Home', 'Members', 'Chat', 'Requests', 'Sessions', 'Dev'];
-        final pages = widget.flavor == AppFlavor.guru
-            ? [
-                OverviewPage(flavor: widget.flavor),
-                ChatPage(flavor: widget.flavor),
-                SchedulerPage(flavor: widget.flavor),
-                CallsPage(flavor: widget.flavor),
-                SessionsPage(flavor: widget.flavor),
-                const DevPanelPage(),
-              ]
-            : [
-                OverviewPage(flavor: widget.flavor),
-                MembersPage(flavor: widget.flavor),
-                ChatPage(flavor: widget.flavor),
-                RequestsPage(flavor: widget.flavor),
-                SessionsPage(flavor: widget.flavor),
-                const DevPanelPage(),
-              ];
+    final branches = _branchesFor(flavor);
+    final selectedIndex = branches.indexWhere(
+      (item) => item.path == branch.path,
+    );
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) {
+        final viewModel = context.read<AssessmentViewModel>();
+        final user = viewModel.currentUser(flavor);
+        final unread = viewModel.unreadFor(flavor).length;
         return Scaffold(
           appBar: AppBar(
             title: Text(
-              '${user.name} ${widget.flavor == AppFlavor.guru ? 'Member' : 'Trainer'}',
+              '${user.name} ${flavor == AppFlavor.guru ? 'Member' : 'Trainer'}',
             ),
             actions: [
               if (unread > 0)
@@ -846,20 +1044,96 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ),
           body: AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
-            child: pages[_index],
+            child: branch.page,
           ),
           bottomNavigationBar: NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: (value) => setState(() => _index = value),
+            selectedIndex: selectedIndex,
+            onDestinationSelected: (value) => context.go(branches[value].path),
             destinations: [
-              for (final tab in tabs)
-                NavigationDestination(icon: Icon(_iconFor(tab)), label: tab),
+              for (final item in branches)
+                NavigationDestination(
+                  icon: Icon(_iconFor(item.label)),
+                  label: item.label,
+                ),
             ],
           ),
         );
       },
     );
   }
+}
+
+class _NavBranch {
+  const _NavBranch({
+    required this.path,
+    required this.label,
+    required this.page,
+  });
+
+  final String path;
+  final String label;
+  final Widget page;
+}
+
+List<_NavBranch> _branchesFor(AppFlavor flavor) {
+  if (flavor == AppFlavor.guru) {
+    return [
+      _NavBranch(
+        path: '/home',
+        label: 'Home',
+        page: OverviewPage(flavor: flavor),
+      ),
+      _NavBranch(
+        path: '/chat',
+        label: 'Chat',
+        page: ChatPage(flavor: flavor),
+      ),
+      _NavBranch(
+        path: '/schedule',
+        label: 'Schedule',
+        page: SchedulerPage(flavor: flavor),
+      ),
+      _NavBranch(
+        path: '/calls',
+        label: 'Calls',
+        page: CallsPage(flavor: flavor),
+      ),
+      _NavBranch(
+        path: '/sessions',
+        label: 'Sessions',
+        page: SessionsPage(flavor: flavor),
+      ),
+      const _NavBranch(path: '/dev', label: 'Dev', page: DevPanelPage()),
+    ];
+  }
+  return [
+    _NavBranch(
+      path: '/home',
+      label: 'Home',
+      page: OverviewPage(flavor: flavor),
+    ),
+    _NavBranch(
+      path: '/members',
+      label: 'Members',
+      page: MembersPage(flavor: flavor),
+    ),
+    _NavBranch(
+      path: '/chat',
+      label: 'Chat',
+      page: ChatPage(flavor: flavor),
+    ),
+    _NavBranch(
+      path: '/requests',
+      label: 'Requests',
+      page: RequestsPage(flavor: flavor),
+    ),
+    _NavBranch(
+      path: '/sessions',
+      label: 'Sessions',
+      page: SessionsPage(flavor: flavor),
+    ),
+    const _NavBranch(path: '/dev', label: 'Dev', page: DevPanelPage()),
+  ];
 }
 
 IconData _iconFor(String tab) => switch (tab) {
@@ -874,168 +1148,177 @@ IconData _iconFor(String tab) => switch (tab) {
   _ => Icons.circle_outlined,
 };
 
-class OverviewPage extends ConsumerWidget {
+class OverviewPage extends StatelessWidget {
   const OverviewPage({required this.flavor, super.key});
 
   final AppFlavor flavor;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(appControllerProvider);
-    final user = controller.currentUser(flavor);
-    final other = controller.otherUser(flavor);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _HeroProfile(user: user, other: other, flavor: flavor),
-        const SizedBox(height: 16),
-        _InfoGrid(
-          items: [
-            _InfoItem(
-              'Unread',
-              '${controller.unreadFor(flavor).length}',
-              Icons.mark_chat_unread_outlined,
-            ),
-            _InfoItem(
-              'Requests',
-              '${controller.sortedRequests.length}',
-              Icons.pending_actions_outlined,
-            ),
-            _InfoItem(
-              'Upcoming',
-              '${controller.upcomingCalls.length}',
-              Icons.video_call_outlined,
-            ),
-            _InfoItem(
-              'Sessions',
-              '${controller.state.sessions.length}',
-              Icons.receipt_long_outlined,
+  Widget build(BuildContext context) {
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) {
+        final viewModel = context.read<AssessmentViewModel>();
+        final user = viewModel.currentUser(flavor);
+        final other = viewModel.otherUser(flavor);
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _HeroProfile(user: user, other: other, flavor: flavor),
+            const SizedBox(height: 16),
+            _InfoGrid(
+              items: [
+                _InfoItem(
+                  'Unread',
+                  '${viewModel.unreadFor(flavor).length}',
+                  Icons.mark_chat_unread_outlined,
+                ),
+                _InfoItem(
+                  'Requests',
+                  '${viewModel.sortedRequests.length}',
+                  Icons.pending_actions_outlined,
+                ),
+                _InfoItem(
+                  'Upcoming',
+                  '${viewModel.upcomingCalls.length}',
+                  Icons.video_call_outlined,
+                ),
+                _InfoItem(
+                  'Sessions',
+                  '${state.sessions.length}',
+                  Icons.receipt_long_outlined,
+                ),
+              ],
             ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class MembersPage extends ConsumerWidget {
+class MembersPage extends StatelessWidget {
   const MembersPage({required this.flavor, super.key});
 
   final AppFlavor flavor;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final member = ref.watch(appControllerProvider).state.member;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _SectionTitle('CRM members'),
-        _PersonCard(user: member, subtitle: member.goal),
-      ],
+  Widget build(BuildContext context) {
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _SectionTitle('CRM members'),
+          _PersonCard(user: state.member, subtitle: state.member.goal),
+        ],
+      ),
     );
   }
 }
 
-class ChatPage extends ConsumerStatefulWidget {
+class ChatPage extends StatefulWidget {
   const ChatPage({required this.flavor, super.key});
 
   final AppFlavor flavor;
 
   @override
-  ConsumerState<ChatPage> createState() => _ChatPageState();
+  State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends ConsumerState<ChatPage> {
+class _ChatPageState extends State<ChatPage> {
   final _text = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(appControllerProvider).markRead(widget.flavor);
+      context.read<AssessmentViewModel>().markRead(widget.flavor);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(appControllerProvider);
-    final me = controller.currentUser(widget.flavor);
-    final other = controller.otherUser(widget.flavor);
-    final messages = controller.chatMessages;
-    return Column(
-      children: [
-        ListTile(
-          leading: CircleAvatar(child: Text(other.avatar)),
-          title: Text(other.name),
-          subtitle: Text(
-            messages.isEmpty
-                ? 'No messages yet. Start with a quick training check-in.'
-                : '${messages.last.body} • ${relativeTime(messages.last.createdAt)}',
-          ),
-        ),
-        Expanded(
-          child: messages.isEmpty
-              ? const Center(
-                  child: Text(
-                    'No messages yet. Start with a quick training check-in.',
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount:
-                      messages.length +
-                      (controller.state.typingUserId == other.id ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index >= messages.length) {
-                      return const Align(
-                        alignment: Alignment.centerLeft,
-                        child: Chip(label: Text('typing...')),
-                      );
-                    }
-                    return _MessageBubble(message: messages[index], me: me);
-                  },
-                ),
-        ),
-        Wrap(
-          spacing: 8,
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) {
+        final viewModel = context.read<AssessmentViewModel>();
+        final me = viewModel.currentUser(widget.flavor);
+        final other = viewModel.otherUser(widget.flavor);
+        final messages = viewModel.chatMessages;
+        return Column(
           children: [
-            for (final reply in [
-              'I can do tomorrow',
-              'Need help with form',
-              'Great session',
-            ])
-              ActionChip(label: Text(reply), onPressed: () => _send(reply)),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _text,
-                  decoration: const InputDecoration(
-                    hintText: 'Message',
-                    border: OutlineInputBorder(),
+            ListTile(
+              leading: CircleAvatar(child: Text(other.avatar)),
+              title: Text(other.name),
+              subtitle: Text(
+                messages.isEmpty
+                    ? 'No messages yet. Start with a quick training check-in.'
+                    : '${messages.last.body} • ${relativeTime(messages.last.createdAt)}',
+              ),
+            ),
+            Expanded(
+              child: messages.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No messages yet. Start with a quick training check-in.',
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount:
+                          messages.length +
+                          (state.typingUserId == other.id ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index >= messages.length) {
+                          return const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Chip(label: Text('typing...')),
+                          );
+                        }
+                        return _MessageBubble(message: messages[index], me: me);
+                      },
+                    ),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final reply in [
+                  'I can do tomorrow',
+                  'Need help with form',
+                  'Great session',
+                ])
+                  ActionChip(label: Text(reply), onPressed: () => _send(reply)),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _text,
+                      decoration: const InputDecoration(
+                        hintText: 'Message',
+                        border: OutlineInputBorder(),
+                      ),
+                      onSubmitted: _send,
+                    ),
                   ),
-                  onSubmitted: _send,
-                ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () => _send(_text.text),
+                    icon: const Icon(Icons.send),
+                    label: const Text('Send'),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: () => _send(_text.text),
-                icon: const Icon(Icons.send),
-                label: const Text('Send'),
-              ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 
   void _send(String body) {
-    final controller = ref.read(appControllerProvider);
+    final controller = context.read<AssessmentViewModel>();
     final me = controller.currentUser(widget.flavor);
     final other = controller.otherUser(widget.flavor);
     controller.sendMessage(me.id, other.id, body);
@@ -1049,16 +1332,16 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 }
 
-class SchedulerPage extends ConsumerStatefulWidget {
+class SchedulerPage extends StatefulWidget {
   const SchedulerPage({required this.flavor, super.key});
 
   final AppFlavor flavor;
 
   @override
-  ConsumerState<SchedulerPage> createState() => _SchedulerPageState();
+  State<SchedulerPage> createState() => _SchedulerPageState();
 }
 
-class _SchedulerPageState extends ConsumerState<SchedulerPage> {
+class _SchedulerPageState extends State<SchedulerPage> {
   late DateTime _selected = _nextSlot();
   final _note = TextEditingController();
   String? _error;
@@ -1100,15 +1383,19 @@ class _SchedulerPageState extends ConsumerState<SchedulerPage> {
         const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: () async {
-            try {
-              await ref
-                  .read(appControllerProvider)
-                  .createRequest(_selected, _note.text);
-              _note.clear();
-              setState(() => _error = null);
-            } on StateError catch (error) {
-              setState(() => _error = error.message);
+            final viewModel = context.read<AssessmentViewModel>();
+            final error = SchedulerValidator.validate(
+              scheduledAt: _selected,
+              note: _note.text,
+              existingRequests: viewModel.state.requests,
+            );
+            if (error != null) {
+              setState(() => _error = error);
+              return;
             }
+            await viewModel.createRequest(_selected, _note.text);
+            _note.clear();
+            setState(() => _error = null);
           },
           icon: const Icon(Icons.event_available_outlined),
           label: const Text('Request call'),
@@ -1124,55 +1411,61 @@ class _SchedulerPageState extends ConsumerState<SchedulerPage> {
   }
 }
 
-class RequestsPage extends ConsumerWidget {
+class RequestsPage extends StatelessWidget {
   const RequestsPage({required this.flavor, super.key});
 
   final AppFlavor flavor;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(appControllerProvider);
-    final requests = controller.sortedRequests;
-    if (requests.isEmpty) {
-      return const Center(child: Text('No call requests yet.'));
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: requests.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) =>
-          _RequestCard(request: requests[index], trainerMode: true),
+  Widget build(BuildContext context) {
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) {
+        final requests = context.read<AssessmentViewModel>().sortedRequests;
+        if (requests.isEmpty) {
+          return const Center(child: Text('No call requests yet.'));
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: requests.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) =>
+              _RequestCard(request: requests[index], trainerMode: true),
+        );
+      },
     );
   }
 }
 
-class CallsPage extends ConsumerWidget {
+class CallsPage extends StatelessWidget {
   const CallsPage({required this.flavor, super.key});
 
   final AppFlavor flavor;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(appControllerProvider);
-    final activeId = controller.state.activeCallRequestId;
-    if (activeId != null) {
-      return CallRoomPage(flavor: flavor, requestId: activeId);
-    }
-    final calls = controller.upcomingCalls;
-    if (calls.isEmpty) {
-      return const Center(child: Text('No upcoming approved calls.'));
-    }
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: calls.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, index) =>
-          _RequestCard(request: calls[index], trainerMode: false),
+  Widget build(BuildContext context) {
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) {
+        final activeId = state.activeCallRequestId;
+        if (activeId != null) {
+          return CallRoomPage(flavor: flavor, requestId: activeId);
+        }
+        final calls = context.read<AssessmentViewModel>().upcomingCalls;
+        if (calls.isEmpty) {
+          return const Center(child: Text('No upcoming approved calls.'));
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(16),
+          itemCount: calls.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) =>
+              _RequestCard(request: calls[index], trainerMode: false),
+        );
+      },
     );
   }
 }
 
-class CallRoomPage extends ConsumerWidget {
+class CallRoomPage extends StatelessWidget {
   const CallRoomPage({
     required this.flavor,
     required this.requestId,
@@ -1183,162 +1476,169 @@ class CallRoomPage extends ConsumerWidget {
   final String requestId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(appControllerProvider);
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xFF111827),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      controller.state.isVideoOn
-                          ? Icons.videocam
-                          : Icons.videocam_off,
-                      color: Colors.white,
-                      size: 64,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      controller.state.isReconnecting
-                          ? 'Reconnecting...'
-                          : '100ms room connected',
-                      style: const TextStyle(color: Colors.white, fontSize: 20),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Pre-join checks passed',
-                      style: TextStyle(color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
+  Widget build(BuildContext context) {
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) {
+        final viewModel = context.read<AssessmentViewModel>();
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FilledButton.tonalIcon(
-                onPressed: controller.toggleMute,
-                icon: Icon(
-                  controller.state.isMuted ? Icons.mic_off : Icons.mic,
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111827),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          state.isVideoOn ? Icons.videocam : Icons.videocam_off,
+                          color: Colors.white,
+                          size: 64,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          state.isReconnecting
+                              ? 'Reconnecting...'
+                              : '100ms room connected',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Pre-join checks passed',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                label: Text(controller.state.isMuted ? 'Unmute' : 'Mute'),
               ),
-              FilledButton.tonalIcon(
-                onPressed: controller.toggleVideo,
-                icon: Icon(
-                  controller.state.isVideoOn
-                      ? Icons.videocam
-                      : Icons.videocam_off,
-                ),
-                label: Text(
-                  controller.state.isVideoOn ? 'Video off' : 'Video on',
-                ),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: controller.flipCamera,
-                icon: const Icon(Icons.cameraswitch_outlined),
-                label: const Text('Flip'),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: controller.simulateReconnect,
-                icon: const Icon(Icons.sync_outlined),
-                label: const Text('Reconnect'),
-              ),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                ),
-                onPressed: () => controller.endCall(requestId),
-                icon: const Icon(Icons.call_end),
-                label: const Text('End'),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: viewModel.toggleMute,
+                    icon: Icon(state.isMuted ? Icons.mic_off : Icons.mic),
+                    label: Text(state.isMuted ? 'Unmute' : 'Mute'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: viewModel.toggleVideo,
+                    icon: Icon(
+                      state.isVideoOn ? Icons.videocam : Icons.videocam_off,
+                    ),
+                    label: Text(state.isVideoOn ? 'Video off' : 'Video on'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: viewModel.flipCamera,
+                    icon: const Icon(Icons.cameraswitch_outlined),
+                    label: const Text('Flip'),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: viewModel.simulateReconnect,
+                    icon: const Icon(Icons.sync_outlined),
+                    label: const Text('Reconnect'),
+                  ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: () => viewModel.endCall(requestId),
+                    icon: const Icon(Icons.call_end),
+                    label: const Text('End'),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-class SessionsPage extends ConsumerWidget {
+class SessionsPage extends StatelessWidget {
   const SessionsPage({required this.flavor, super.key});
 
   final AppFlavor flavor;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(appControllerProvider);
-    final sessions = controller.filteredSessions;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        SegmentedButton<SessionFilter>(
-          segments: const [
-            ButtonSegment(value: SessionFilter.all, label: Text('All')),
-            ButtonSegment(
-              value: SessionFilter.last7Days,
-              label: Text('Last 7 days'),
+  Widget build(BuildContext context) {
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) {
+        final viewModel = context.read<AssessmentViewModel>();
+        final sessions = viewModel.filteredSessions;
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            SegmentedButton<SessionFilter>(
+              segments: const [
+                ButtonSegment(value: SessionFilter.all, label: Text('All')),
+                ButtonSegment(
+                  value: SessionFilter.last7Days,
+                  label: Text('Last 7 days'),
+                ),
+                ButtonSegment(
+                  value: SessionFilter.thisMonth,
+                  label: Text('This Month'),
+                ),
+              ],
+              selected: {state.sessionFilter},
+              onSelectionChanged: (value) =>
+                  viewModel.setSessionFilter(value.first),
             ),
-            ButtonSegment(
-              value: SessionFilter.thisMonth,
-              label: Text('This Month'),
-            ),
+            const SizedBox(height: 16),
+            if (sessions.isEmpty)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text('No session logs yet.'),
+                ),
+              ),
+            for (final session in sessions) _SessionTile(session: session),
           ],
-          selected: {controller.state.sessionFilter},
-          onSelectionChanged: (value) =>
-              controller.setSessionFilter(value.first),
-        ),
-        const SizedBox(height: 16),
-        if (sessions.isEmpty)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: Text('No session logs yet.'),
-            ),
-          ),
-        for (final session in sessions) _SessionTile(session: session),
-      ],
+        );
+      },
     );
   }
 }
 
-class DevPanelPage extends ConsumerWidget {
+class DevPanelPage extends StatelessWidget {
   const DevPanelPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(appControllerProvider).state;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _SectionTitle('Build info'),
-        const ListTile(title: Text('Flutter'), subtitle: Text('3.41.7 stable')),
-        const ListTile(
-          title: Text('100ms token server'),
-          subtitle: Text('http://localhost:8080/token'),
-        ),
-        const ListTile(
-          title: Text('HMS_APP_SECRET'),
-          subtitle: Text('********'),
-        ),
-        _SectionTitle('Structured logs'),
-        for (final log in state.logs.reversed)
-          ListTile(dense: true, title: Text(log)),
-      ],
+  Widget build(BuildContext context) {
+    return BlocBuilder<AssessmentViewModel, AssessmentState>(
+      builder: (context, state) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _SectionTitle('Build info'),
+          const ListTile(
+            title: Text('Flutter'),
+            subtitle: Text('3.41.7 stable'),
+          ),
+          const ListTile(
+            title: Text('100ms token server'),
+            subtitle: Text('http://localhost:8080/token'),
+          ),
+          const ListTile(
+            title: Text('HMS_APP_SECRET'),
+            subtitle: Text('********'),
+          ),
+          _SectionTitle('Structured logs'),
+          for (final log in state.logs.reversed)
+            ListTile(dense: true, title: Text(log)),
+        ],
+      ),
     );
   }
 }
@@ -1493,15 +1793,15 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
-class _RequestCard extends ConsumerWidget {
+class _RequestCard extends StatelessWidget {
   const _RequestCard({required this.request, required this.trainerMode});
 
   final CallRequest request;
   final bool trainerMode;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.read(appControllerProvider);
+  Widget build(BuildContext context) {
+    final controller = context.read<AssessmentViewModel>();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1547,13 +1847,13 @@ class _RequestCard extends ConsumerWidget {
   }
 }
 
-class _SessionTile extends ConsumerWidget {
+class _SessionTile extends StatelessWidget {
   const _SessionTile({required this.session});
 
   final SessionLog session;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Card(
       child: ListTile(
         title: Text('${session.durationMinutes} min session'),
@@ -1570,16 +1870,16 @@ class _SessionTile extends ConsumerWidget {
   }
 }
 
-class _SessionDialog extends ConsumerStatefulWidget {
+class _SessionDialog extends StatefulWidget {
   const _SessionDialog({required this.session});
 
   final SessionLog session;
 
   @override
-  ConsumerState<_SessionDialog> createState() => _SessionDialogState();
+  State<_SessionDialog> createState() => _SessionDialogState();
 }
 
-class _SessionDialogState extends ConsumerState<_SessionDialog> {
+class _SessionDialogState extends State<_SessionDialog> {
   late double _rating = widget.session.rating.toDouble();
   late final TextEditingController _notes = TextEditingController(
     text: widget.session.notes,
@@ -1614,9 +1914,11 @@ class _SessionDialogState extends ConsumerState<_SessionDialog> {
         ),
         FilledButton(
           onPressed: () {
-            ref
-                .read(appControllerProvider)
-                .updateSession(widget.session.id, _rating.round(), _notes.text);
+            context.read<AssessmentViewModel>().updateSession(
+              widget.session.id,
+              _rating.round(),
+              _notes.text,
+            );
             Navigator.of(context).pop();
           },
           child: const Text('Save'),

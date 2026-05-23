@@ -14,8 +14,19 @@ The shared package contains:
 - immutable domain models with hand-written JSON serialization
 - abstract services: `AuthService`, `ChatService`, `CallService`, `LogService`
 - `LocalAssessmentRepository` using SharedPreferences plus an in-memory `StreamController`
-- Riverpod providers and a `ChangeNotifier` app controller
+- `AssessmentViewModel`, a BLoC/MVVM boundary driven by explicit events and immutable state
+- `go_router` route definitions for app navigation
 - shared views/widgets for chat, scheduling, calls, logs, and DevPanel
+
+## State and navigation
+
+State management uses `flutter_bloc`. `AssessmentViewModel` extends `Bloc<AssessmentEvent, AssessmentState>` and exposes service-style methods for the views while internally translating every user action into an event. This keeps MVVM boundaries easy to read:
+
+- Model: `AppUser`, `Message`, `CallRequest`, `SessionLog`, `RoomMeta`
+- ViewModel: `AssessmentViewModel` plus `AssessmentEvent` classes
+- View: Flutter pages and widgets using `BlocBuilder`
+
+Navigation uses `go_router` with separate branch routes per flavor.
 
 ## Local-first and live UX
 

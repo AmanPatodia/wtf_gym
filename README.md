@@ -4,7 +4,7 @@ Two local-first Flutter apps for the DK/member and Aarav/trainer assessment.
 
 ## Structure
 
-- `shared/` - domain models, local repositories, in-memory live bus, Riverpod app state, shared UI
+- `shared/` - domain models, local repositories, in-memory live bus, BLoC/MVVM state, go_router navigation, shared UI
 - `guru_app/` - member app for DK
 - `trainer_app/` - trainer app for Aarav
 - `token_server/` - local 100ms token endpoint

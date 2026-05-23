@@ -8,7 +8,7 @@
 - Created `wtf_flutter_test` monorepo with `guru_app`, `trainer_app`, `shared`, and `token_server`.
 - Implemented shared domain models: user, message, call request, session log, and room metadata.
 - Implemented service abstractions and local-first repository with in-memory event stream and SharedPreferences persistence.
-- Implemented Riverpod-powered shared app shell for Guru and Trainer flavors.
+- Implemented the first shared app shell for Guru and Trainer flavors.
 - Added chat, scheduling, request approval/decline, upcoming calls, call controls, session logs, and DevPanel UI.
 - Added model/service tests for message JSON, past-time scheduler validation, and session duration.
 - Ran `dart format shared guru_app trainer_app`; no remaining formatting changes after final pass.
@@ -18,3 +18,8 @@
 - Built Android debug APKs for both apps with `hmssdk_flutter`; both builds succeeded.
 - Adjusted the local token server to bind to `127.0.0.1` for reviewer machines and sandbox-friendly local testing.
 - Smoke-tested `GET /token?userId=dk&role=member`; received local-dev token JSON successfully.
+- Refactored state management from Riverpod/ChangeNotifier to `flutter_bloc` with `AssessmentEvent` classes, immutable `AssessmentState`, and an `AssessmentViewModel` MVVM boundary.
+- Replaced tab-only local navigation with `go_router` routes for Guru and Trainer branches.
+- Ran `flutter pub get` in both apps after replacing Riverpod with `flutter_bloc` and `go_router`.
+- Ran `flutter analyze` and `flutter test` in both apps after the refactor; both apps passed with no analyzer issues and all required tests green.
+- Built Android debug APKs for both apps after the refactor; both builds succeeded.

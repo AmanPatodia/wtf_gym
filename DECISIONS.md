@@ -2,9 +2,9 @@
 
 ## ADR 001 - State management
 
-Decision: use Riverpod.
+Decision: use BLoC with MVVM.
 
-Reason: the assessment asks for Riverpod unless there is a strong reason not to. The implementation uses `ProviderScope`, `Provider`, and `ChangeNotifierProvider` to keep app state testable and explicit while avoiding code generation.
+Reason: the reviewer requested BLoC, explicit state/events, `go_router`, and MVVM. The implementation uses `flutter_bloc` with `AssessmentViewModel extends Bloc<AssessmentEvent, AssessmentState>`. Views dispatch through view-model methods, the view model emits immutable state, and navigation is handled by `go_router`.
 
 ## ADR 002 - Storage
 
