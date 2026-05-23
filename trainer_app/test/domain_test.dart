@@ -1,0 +1,49 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared/shared.dart';
+
+void main() {
+  test('message serialization/deserialization', () {
+    final message = Message(
+      id: 'm1',
+      senderId: 'aarav',
+      receiverId: 'dk',
+      body: 'Approved for tomorrow.',
+      createdAt: DateTime.utc(2026, 5, 23, 10),
+      status: MessageStatus.read,
+    );
+
+    final decoded = Message.fromJson(message.toJson());
+
+    expect(decoded.id, message.id);
+    expect(decoded.body, message.body);
+    expect(decoded.createdAt, message.createdAt);
+    expect(decoded.status, MessageStatus.read);
+  });
+
+  test('scheduler validation rejects past time', () {
+    final now = DateTime.utc(2026, 5, 23, 10);
+
+    final error = SchedulerValidator.validate(
+      scheduledAt: now.subtract(const Duration(minutes: 1)),
+      note: 'Mobility',
+      existingRequests: const [],
+      now: now,
+    );
+
+    expect(error, 'Choose a future time.');
+  });
+
+  test('session duration calculation', () {
+    final session = SessionLog(
+      id: 's1',
+      memberId: 'dk',
+      trainerId: 'aarav',
+      startedAt: DateTime.utc(2026, 5, 23, 9),
+      endedAt: DateTime.utc(2026, 5, 23, 9, 30),
+      rating: 4,
+      notes: 'Next: squat depth',
+    );
+
+    expect(session.durationMinutes, 30);
+  });
+}
