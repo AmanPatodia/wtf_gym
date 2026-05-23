@@ -23,3 +23,4 @@
 - Ran `flutter pub get` in both apps after replacing Riverpod with `flutter_bloc` and `go_router`.
 - Ran `flutter analyze` and `flutter test` in both apps after the refactor; both apps passed with no analyzer issues and all required tests green.
 - Built Android debug APKs for both apps after the refactor; both builds succeeded.
+- Fixed missing imports in `shared/lib/shared.dart` for `flutter_bloc`, `go_router`, and `shared_preferences`, then ran `flutter analyze` directly in `shared`, `guru_app`, and `trainer_app`; all passed with no issues.

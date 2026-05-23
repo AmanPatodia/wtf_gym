@@ -1003,14 +1003,14 @@ GoRouter _routerFor(AppFlavor flavor) {
         GoRoute(
           path: branch.path,
           builder: (context, state) =>
-              HomeShell(flavor: flavor, branch: branch),
+              _HomeShell(flavor: flavor, branch: branch),
         ),
     ],
   );
 }
 
-class HomeShell extends StatelessWidget {
-  const HomeShell({required this.flavor, required this.branch, super.key});
+class _HomeShell extends StatelessWidget {
+  const _HomeShell({required this.flavor, required this.branch});
 
   final AppFlavor flavor;
   final _NavBranch branch;
