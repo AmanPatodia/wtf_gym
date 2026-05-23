@@ -43,8 +43,9 @@ class RequestDecided extends AssessmentEvent {
 }
 
 class RoomJoined extends AssessmentEvent {
-  const RoomJoined(this.requestId);
+  const RoomJoined(this.requestId, this.flavor);
   final String requestId;
+  final AppFlavor flavor;
 }
 
 class MuteToggled extends AssessmentEvent {
@@ -68,8 +69,9 @@ class ReconnectCompleted extends AssessmentEvent {
 }
 
 class CallEnded extends AssessmentEvent {
-  const CallEnded(this.requestId);
+  const CallEnded(this.requestId, this.flavor);
   final String requestId;
+  final AppFlavor flavor;
 }
 
 class SessionUpdated extends AssessmentEvent {

@@ -36,22 +36,47 @@ class _ChatPageState extends State<ChatPage> {
         final messages = viewModel.chatMessages;
         return Column(
           children: [
-            Card(
-              margin: const EdgeInsets.all(16),
-              child: ListTile(
-                leading: CircleAvatar(child: Text(other.avatar)),
-                title: Text(other.name),
-                subtitle: Text(
-                  messages.isEmpty
-                      ? 'No messages yet. Start the conversation.'
-                      : '${messages.last.body} • ${relativeTime(messages.last.createdAt)}',
-                ),
-                trailing: IconButton(
-                  tooltip: 'Join call',
-                  onPressed: null,
-                  icon: const Icon(Icons.videocam_outlined),
-                ),
-              ),
+            Builder(
+              builder: (context) {
+                final now = DateTime.now();
+                final joinableCall = viewModel.upcomingCalls.cast<CallRequest?>().firstWhere(
+                  (req) => req != null && now.isAfter(req.scheduledAt.subtract(const Duration(minutes: 10))),
+                  orElse: () => null,
+                );
+
+                return Card(
+                  margin: const EdgeInsets.all(16),
+                  child: ListTile(
+                    leading: CircleAvatar(child: Text(other.avatar)),
+                    title: Text(other.name),
+                    subtitle: Text(
+                      messages.isEmpty
+                          ? 'No messages yet. Start the conversation.'
+                          : '${messages.last.body} • ${relativeTime(messages.last.createdAt)}',
+                    ),
+                    trailing: joinableCall != null
+                        ? Badge(
+                            backgroundColor: const Color(0xFFEF4444),
+                            child: IconButton(
+                              tooltip: 'Join live coaching call',
+                              icon: const Icon(Icons.videocam, color: Color(0xFF10B981)),
+                              onPressed: () => showDialog<void>(
+                                context: context,
+                                builder: (context) => PreJoinModal(
+                                  requestId: joinableCall.id,
+                                  flavor: widget.flavor,
+                                ),
+                              ),
+                            ),
+                          )
+                        : const IconButton(
+                            tooltip: 'No active call',
+                            onPressed: null,
+                            icon: Icon(Icons.videocam_outlined),
+                          ),
+                  ),
+                );
+              },
             ),
             Expanded(
               child: messages.isEmpty

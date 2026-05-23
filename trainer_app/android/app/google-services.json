@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "1061598595294",
+    "project_id": "wtf-flutter-test-edc51",
+    "storage_bucket": "wtf-flutter-test-edc51.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1061598595294:android:0801d99962db8deccc1a4f",
+        "android_client_info": {
+          "package_name": "com.wtffluttertest.guru_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBL5RO0Vz5jO0w2yBHiDZsECR3FIiaLJMA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1061598595294:android:0e2bd89c1e3e489bcc1a4f",
+        "android_client_info": {
+          "package_name": "com.wtffluttertest.trainer_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBL5RO0Vz5jO0w2yBHiDZsECR3FIiaLJMA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

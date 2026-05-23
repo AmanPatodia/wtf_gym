@@ -12,8 +12,8 @@ abstract class ChatService {
 abstract class CallService {
   Future<void> createRequest(DateTime scheduledAt, String note);
   Future<void> decideRequest(String requestId, bool approve);
-  Future<void> joinRoom(String requestId);
-  Future<void> endCall(String requestId);
+  Future<void> joinRoom(String requestId, AppFlavor flavor);
+  Future<void> endCall(String requestId, AppFlavor flavor);
 }
 
 abstract class LogService {

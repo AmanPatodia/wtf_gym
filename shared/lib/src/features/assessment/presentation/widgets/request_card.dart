@@ -5,6 +5,7 @@ import '../../application/bloc/bloc.dart';
 import '../../domain/enums/app_enums.dart';
 import '../../domain/models/call_request.dart';
 import '../../utils/date_time_utils.dart';
+import 'pre_join_modal.dart';
 
 class RequestCard extends StatelessWidget {
   const RequestCard({
@@ -68,12 +69,44 @@ class RequestCard extends StatelessWidget {
                   ),
                 ],
               ),
-            if (request.status == CallRequestStatus.approved)
-              FilledButton.icon(
-                onPressed: () => viewModel.joinRoom(request.id),
-                icon: const Icon(Icons.video_call_outlined),
-                label: const Text('Pre-join and join'),
+            if (request.status == CallRequestStatus.approved) ...[
+              Builder(
+                builder: (context) {
+                  final now = DateTime.now();
+                  final joinableTime = request.scheduledAt.subtract(const Duration(minutes: 10));
+                  final isJoinable = now.isAfter(joinableTime);
+                  if (isJoinable) {
+                    return FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (context) => PreJoinModal(
+                          requestId: request.id,
+                          flavor: trainerMode ? AppFlavor.trainer : AppFlavor.guru,
+                        ),
+                      ),
+                      icon: const Icon(Icons.video_call),
+                      label: const Text('Join Call'),
+                    );
+                  } else {
+                    final diff = joinableTime.difference(now);
+                    final mins = diff.inMinutes;
+                    return OutlinedButton.icon(
+                      onPressed: null,
+                      icon: const Icon(Icons.lock_clock_outlined),
+                      label: Text(
+                        mins > 60
+                            ? 'Join Call (Starts soon)'
+                            : 'Join Call (Starts in ${mins + 1}m)',
+                      ),
+                    );
+                  }
+                },
               ),
+            ],
           ],
         ),
       ),

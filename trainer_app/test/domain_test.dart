@@ -46,4 +46,16 @@ void main() {
 
     expect(session.durationMinutes, 30);
   });
+
+  test('CallRequest joinable 10 minutes before scheduled time or after', () {
+    final scheduledTime = DateTime.now().add(const Duration(minutes: 15));
+    final joinableTime = scheduledTime.subtract(const Duration(minutes: 10));
+    
+    // Now is 15 minutes before scheduled - should not be joinable
+    expect(DateTime.now().isAfter(joinableTime), isFalse);
+
+    // 9 minutes before scheduled - should be joinable
+    final fakeNow = scheduledTime.subtract(const Duration(minutes: 9));
+    expect(fakeNow.isAfter(joinableTime), isTrue);
+  });
 }

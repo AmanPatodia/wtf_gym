@@ -14,6 +14,9 @@ class AssessmentState {
     required this.isVideoOn,
     required this.isReconnecting,
     required this.sessionFilter,
+    required this.isMemberInCall,
+    required this.isTrainerInCall,
+    required this.callStartedAt,
   });
 
   factory AssessmentState.seed() {
@@ -54,6 +57,9 @@ class AssessmentState {
       isVideoOn: true,
       isReconnecting: false,
       sessionFilter: SessionFilter.all,
+      isMemberInCall: false,
+      isTrainerInCall: false,
+      callStartedAt: null,
     );
   }
 
@@ -72,6 +78,11 @@ class AssessmentState {
         sessionFilter: SessionFilter.values.byName(
           json['sessionFilter'] as String? ?? SessionFilter.all.name,
         ),
+        isMemberInCall: json['isMemberInCall'] as bool? ?? false,
+        isTrainerInCall: json['isTrainerInCall'] as bool? ?? false,
+        callStartedAt: json['callStartedAt'] != null
+            ? DateTime.parse(json['callStartedAt'] as String)
+            : null,
       );
 
   final List<AppUser> users;
@@ -85,6 +96,9 @@ class AssessmentState {
   final bool isVideoOn;
   final bool isReconnecting;
   final SessionFilter sessionFilter;
+  final bool isMemberInCall;
+  final bool isTrainerInCall;
+  final DateTime? callStartedAt;
 
   AppUser get member =>
       users.firstWhere((user) => user.role == UserRole.member);
@@ -104,6 +118,10 @@ class AssessmentState {
     bool? isVideoOn,
     bool? isReconnecting,
     SessionFilter? sessionFilter,
+    bool? isMemberInCall,
+    bool? isTrainerInCall,
+    DateTime? callStartedAt,
+    bool clearCallStartedAt = false,
   }) => AssessmentState(
     users: users,
     messages: messages ?? this.messages,
@@ -118,6 +136,9 @@ class AssessmentState {
     isVideoOn: isVideoOn ?? this.isVideoOn,
     isReconnecting: isReconnecting ?? this.isReconnecting,
     sessionFilter: sessionFilter ?? this.sessionFilter,
+    isMemberInCall: isMemberInCall ?? this.isMemberInCall,
+    isTrainerInCall: isTrainerInCall ?? this.isTrainerInCall,
+    callStartedAt: clearCallStartedAt ? null : callStartedAt ?? this.callStartedAt,
   );
 
   Map<String, Object?> toJson() => {
@@ -132,5 +153,8 @@ class AssessmentState {
     'isVideoOn': isVideoOn,
     'isReconnecting': isReconnecting,
     'sessionFilter': sessionFilter.name,
+    'isMemberInCall': isMemberInCall,
+    'isTrainerInCall': isTrainerInCall,
+    'callStartedAt': callStartedAt?.toIso8601String(),
   };
 }

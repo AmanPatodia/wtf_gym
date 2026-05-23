@@ -15,6 +15,7 @@ import '../pages/overview_page.dart';
 import '../pages/requests_page.dart';
 import '../pages/scheduler_page.dart';
 import '../pages/sessions_page.dart';
+import '../widgets/widgets.dart';
 
 class AssessmentRouter {
   const AssessmentRouter._();
@@ -87,67 +88,84 @@ class _HomeShell extends StatelessWidget {
     final selectedIndex = branches.indexWhere(
       (item) => item.path == branch.path,
     );
-    return BlocBuilder<AssessmentViewModel, AssessmentState>(
-      builder: (context, state) {
-        final viewModel = context.read<AssessmentViewModel>();
-        final user = viewModel.currentUser(flavor);
-        final unread = viewModel.unreadFor(flavor).length;
-        return Scaffold(
-          floatingActionButton: branch.label == 'Chat'
-              ? FloatingActionButton(
-                  onPressed: () => context.go('/chat'),
-                  child: const Icon(Icons.add),
-                )
-              : FloatingActionButton.small(
-                  onPressed: () => showModalBottomSheet<void>(
-                    context: context,
-                    builder: (context) => const _DevSheet(),
+    return BlocListener<AssessmentViewModel, AssessmentState>(
+      listenWhen: (previous, current) =>
+          previous.activeCallRequestId != null && current.activeCallRequestId == null,
+      listener: (context, state) {
+        if (state.sessions.isNotEmpty && context.mounted) {
+          final latestSession = state.sessions.last;
+          showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            builder: (context) => PostCallSheet(
+              session: latestSession,
+              flavor: flavor,
+            ),
+          );
+        }
+      },
+      child: BlocBuilder<AssessmentViewModel, AssessmentState>(
+        builder: (context, state) {
+          if (state.activeCallRequestId != null) {
+            return CallsPage(flavor: flavor);
+          }
+          final viewModel = context.read<AssessmentViewModel>();
+          final user = viewModel.currentUser(flavor);
+          final unread = viewModel.unreadFor(flavor).length;
+          return Scaffold(
+            floatingActionButton: branch.label == 'Chat'
+                ? null
+                : FloatingActionButton.small(
+                    onPressed: () => showModalBottomSheet<void>(
+                      context: context,
+                      builder: (context) => const _DevSheet(),
+                    ),
+                    child: const Icon(Icons.more_vert),
                   ),
-                  child: const Icon(Icons.more_vert),
-                ),
-          appBar: AppBar(
-            title: Row(
-              children: [
-                CircleAvatar(radius: 16, child: Text(user.avatar)),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    flavor == AppFlavor.guru
-                        ? 'Member • ${user.name}'
-                        : 'Trainer • ${user.name}',
-                    overflow: TextOverflow.ellipsis,
+            appBar: AppBar(
+              title: Row(
+                children: [
+                  CircleAvatar(radius: 16, child: Text(user.avatar)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      flavor == AppFlavor.guru
+                          ? 'Member • ${user.name}'
+                          : 'Trainer • ${user.name}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
+                ],
+              ),
+              actions: [
+                if (unread > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: Badge(
+                      label: Text('$unread'),
+                      child: const Icon(Icons.mark_chat_unread_outlined),
+                    ),
+                  ),
               ],
             ),
-            actions: [
-              if (unread > 0)
-                Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: Badge(
-                    label: Text('$unread'),
-                    child: const Icon(Icons.mark_chat_unread_outlined),
+            body: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: branch.page,
+            ),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: selectedIndex,
+              onDestinationSelected: (value) => context.go(branches[value].path),
+              destinations: [
+                for (final item in branches)
+                  NavigationDestination(
+                    icon: Icon(_iconFor(item.label)),
+                    label: item.label,
                   ),
-                ),
-            ],
-          ),
-          body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: branch.page,
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: selectedIndex,
-            onDestinationSelected: (value) => context.go(branches[value].path),
-            destinations: [
-              for (final item in branches)
-                NavigationDestination(
-                  icon: Icon(_iconFor(item.label)),
-                  label: item.label,
-                ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

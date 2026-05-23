@@ -236,20 +236,25 @@ class AssessmentViewModel extends Bloc<AssessmentEvent, AssessmentState>
   }
 
   @override
-  Future<void> joinRoom(String requestId) async {
-    add(RoomJoined(requestId));
+  Future<void> joinRoom(String requestId, AppFlavor flavor) async {
+    add(RoomJoined(requestId, flavor));
   }
 
   Future<void> _onRoomJoined(
     RoomJoined event,
     Emitter<AssessmentState> emit,
   ) async {
+    final now = DateTime.now();
+    final isGuru = event.flavor == AppFlavor.guru;
     await _commit(
       state.copyWith(
         activeCallRequestId: event.requestId,
         isReconnecting: false,
+        isMemberInCall: isGuru ? true : state.isMemberInCall,
+        isTrainerInCall: !isGuru ? true : state.isTrainerInCall,
+        callStartedAt: state.callStartedAt ?? now,
       ),
-      '[RTC] Joined local 100ms-ready room.',
+      '[RTC] Joined local 100ms-ready room as ${isGuru ? 'Member' : 'Trainer'}.',
       emit,
     );
   }
@@ -326,8 +331,8 @@ class AssessmentViewModel extends Bloc<AssessmentEvent, AssessmentState>
   }
 
   @override
-  Future<void> endCall(String requestId) async {
-    add(CallEnded(requestId));
+  Future<void> endCall(String requestId, AppFlavor flavor) async {
+    add(CallEnded(requestId, flavor));
   }
 
   Future<void> _onCallEnded(
@@ -335,21 +340,26 @@ class AssessmentViewModel extends Bloc<AssessmentEvent, AssessmentState>
     Emitter<AssessmentState> emit,
   ) async {
     final now = DateTime.now();
+    final isGuru = event.flavor == AppFlavor.guru;
+    final startedAt = state.callStartedAt ?? now.subtract(const Duration(minutes: 30));
     final session = SessionLog(
       id: 's-${now.microsecondsSinceEpoch}',
       memberId: state.member.id,
       trainerId: state.trainer.id,
-      startedAt: now.subtract(const Duration(minutes: 32)),
+      startedAt: startedAt,
       endedAt: now,
       rating: 5,
-      notes: 'Good session. Follow up with mobility work.',
+      notes: '',
     );
     await _commit(
       state.copyWith(
         clearActiveCall: true,
+        isMemberInCall: false,
+        isTrainerInCall: false,
+        clearCallStartedAt: true,
         sessions: [...state.sessions, session],
       ),
-      '[RTC] Ended call and wrote session log.',
+      '[RTC] Ended call by ${isGuru ? 'Member' : 'Trainer'} and wrote session log.',
       emit,
     );
   }
