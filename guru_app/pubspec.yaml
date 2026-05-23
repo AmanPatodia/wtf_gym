@@ -35,6 +35,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   flutter_bloc: ^9.1.1
+  get_it: ^9.2.0
   go_router: ^17.0.0
   hmssdk_flutter: ^1.11.1
   shared:

@@ -24,3 +24,7 @@
 - Ran `flutter analyze` and `flutter test` in both apps after the refactor; both apps passed with no analyzer issues and all required tests green.
 - Built Android debug APKs for both apps after the refactor; both builds succeeded.
 - Fixed missing imports in `shared/lib/shared.dart` for `flutter_bloc`, `go_router`, and `shared_preferences`, then ran `flutter analyze` directly in `shared`, `guru_app`, and `trainer_app`; all passed with no issues.
+- Reorganized the shared package under `shared/lib/src/features/assessment/` with domain, data, application, and presentation barrel exports for a feature-wise clean architecture surface.
+- Added GetIt dependency injection through `AssessmentServiceLocator`; app bootstrap now resolves `AssessmentViewModel` from GetIt instead of manually constructing repository dependencies.
+- Ran `flutter pub get`, `dart format`, `flutter analyze` for shared/Guru/Trainer, and required tests for both apps after the clean architecture and GetIt refactor; all passed.
+- Built Guru Android debug APK after the refactor; Trainer build recheck was blocked by denied escalation, while analyze/tests for Trainer passed.

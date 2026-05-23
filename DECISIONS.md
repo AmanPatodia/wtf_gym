@@ -12,7 +12,13 @@ Decision: SharedPreferences plus an in-memory event bus.
 
 Reason: this is sufficient for a local-first assessment app, works on Android emulator/real device, needs no backend, and keeps review setup simple. The in-memory stream gives immediate live-feel updates within a process.
 
-## ADR 003 - RTC
+## ADR 003 - Dependency injection
+
+Decision: use GetIt.
+
+Reason: the reviewer requested GetIt instead of manual DI. `AssessmentServiceLocator.configure()` registers `SharedPreferences`, `LocalAssessmentRepository`, and an `AssessmentViewModel` factory. App bootstrap asks GetIt for the view model instead of constructing repositories inline.
+
+## ADR 004 - RTC
 
 Decision: isolate 100ms behind `CallService` and provide a local token server.
 

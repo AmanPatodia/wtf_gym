@@ -14,9 +14,21 @@ The shared package contains:
 - immutable domain models with hand-written JSON serialization
 - abstract services: `AuthService`, `ChatService`, `CallService`, `LogService`
 - `LocalAssessmentRepository` using SharedPreferences plus an in-memory `StreamController`
+- `AssessmentServiceLocator` using GetIt for dependency registration and resolution
 - `AssessmentViewModel`, a BLoC/MVVM boundary driven by explicit events and immutable state
 - `go_router` route definitions for app navigation
 - shared views/widgets for chat, scheduling, calls, logs, and DevPanel
+
+## Feature-wise structure
+
+The shared assessment feature is organized under `shared/lib/src/features/assessment/`:
+
+- `domain/` - entities, enums, validators, and service contracts
+- `data/` - local repository and GetIt service locator
+- `application/` - BLoC events, immutable state, and view model
+- `presentation/` - app shell, routes, pages, and widgets
+
+The root `shared/lib/shared.dart` exports feature barrels so the apps import one stable package while the internals stay layer-oriented.
 
 ## State and navigation
 
