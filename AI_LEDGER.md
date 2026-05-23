@@ -32,3 +32,6 @@
 - Replaced `assessment.dart` with a small barrel export so code is no longer concentrated in one hard-to-read file.
 - Ran `dart format`, `flutter analyze` for shared/Guru/Trainer, and required tests for both apps after modularization; all passed.
 - Android debug build recheck after modularization was blocked by denied escalation; sandboxed build attempt failed because Flutter SDK cache writes are not permitted without approval.
+- Activated FlutterFire CLI locally, but Firebase project configuration was blocked because Firebase CLI was not installed. The official installer failed due sudo requirements, and the standalone binary downloaded to `/private/tmp/firebase` could not run in this runtime (`bad CPU type in executable`).
+- Added Firebase-ready wiring manually: Firebase dependencies, optional `USE_FIREBASE` startup initialization, `FirebaseAssessmentRepository`, GetIt switch, Firestore rules/index files, and README setup instructions for project `wtf-flutter-test-edc51`.
+- Ran `flutter pub get`, `dart format`, `flutter analyze` for shared/Guru/Trainer, and required tests for both apps after Firebase-ready wiring; all passed. Android build recheck was blocked by denied escalation.

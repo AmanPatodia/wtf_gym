@@ -44,6 +44,26 @@ cd trainer_app
 flutter run
 ```
 
+## Firebase live sync
+
+Local mode is the default. To make `guru_app` and `trainer_app` share live state through Firebase:
+
+1. Install Firebase CLI and FlutterFire CLI.
+2. Run `flutterfire configure` in both `guru_app/` and `trainer_app/` for project `wtf-flutter-test-edc51`.
+3. Ensure each app has its Android `google-services.json`.
+4. Enable Cloud Firestore in Firebase Console.
+5. Run each app with:
+
+```sh
+flutter run --dart-define=USE_FIREBASE=true
+```
+
+Firebase mode stores the assessment state in:
+
+```txt
+assessment_state/live
+```
+
 ## One-command smoke checks
 
 ```sh

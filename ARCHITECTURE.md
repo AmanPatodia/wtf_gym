@@ -50,6 +50,12 @@ State management uses `flutter_bloc`. `AssessmentViewModel` extends `Bloc<Assess
 
 Navigation uses `go_router` with separate branch routes per flavor.
 
+## Firebase Mode
+
+The app defaults to local mode. When launched with `--dart-define=USE_FIREBASE=true`, GetIt registers `FirebaseAssessmentRepository` instead of `LocalAssessmentRepository`.
+
+Firebase mode uses Cloud Firestore document `assessment_state/live` as a simple shared live state document. This keeps the BLoC and UI unchanged while allowing the two installed apps to observe the same remote state. A more production-grade next step would split this single document into dedicated `chats`, `messages`, `callRequests`, and `sessions` collections.
+
 ## Local-first and live UX
 
 State is seeded with DK and Aarav. Mutations are written to SharedPreferences and broadcast through the repository event stream. Inside one app process this gives instant live updates; across two app processes it behaves as local-first persisted mock data.
